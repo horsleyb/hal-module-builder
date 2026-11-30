@@ -2,7 +2,7 @@ FROM node:20-alpine
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev --ignore-scripts
-COPY scripts/agent-bridge.mjs scripts/andromeda-source.mjs scripts/
+COPY scripts/agent-bridge.mjs scripts/andromeda-source.mjs scripts/taskmaster-source.mjs scripts/
 USER node
 ENV HAL_BRIDGE_HOST=0.0.0.0 \
     HAL_BRIDGE_PORT=8765

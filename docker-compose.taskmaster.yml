@@ -1,0 +1,9 @@
+# Overlay: let the bridge watch TaskMaster (read-only: REST polling + /ws/dashboard).
+#   docker compose -f docker-compose.yml -f docker-compose.taskmaster.yml up -d
+# Combine with the Andromeda overlay by passing both -f files.
+# Dev TaskMaster currently allows unauthenticated reads; if auth is enabled later,
+# add a read-only token via TASKMASTER_TOKEN_FILE (Docker secret), never inline.
+services:
+  bridge:
+    environment:
+      TASKMASTER_URL: ${TASKMASTER_URL:-http://10.100.110.25}

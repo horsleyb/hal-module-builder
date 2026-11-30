@@ -5,6 +5,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { WebSocket, WebSocketServer } from 'ws';
 import { readToken, startAndromedaSource } from './andromeda-source.mjs';
+import { startTaskmasterSource } from './taskmaster-source.mjs';
 
 export function envInt(value, fallback) {
   const parsed = Number.parseInt(value ?? '', 10);
@@ -14,7 +15,7 @@ export function envInt(value, fallback) {
 const HOST = process.env.HAL_BRIDGE_HOST || '127.0.0.1';
 const PORT = envInt(process.env.HAL_BRIDGE_PORT, 8765);
 const ROUTE = '/hal-agent-events';
-const MAX_HISTORY = 120;
+const MAX_HISTORY = Math.max(20, envInt(process.env.HAL_HISTORY, 400));
 const MAX_LINE_BYTES = 2 * 1024 * 1024;
 const MAX_SEEN_IDS = 5000;
 const MAX_READ_BYTES = 4 * 1024 * 1024;
@@ -816,6 +817,28 @@ async function main() {
     }
   }
 
+  let taskmaster;
+  if (process.env.TASKMASTER_URL) {
+    try {
+      // Token is optional: dev TaskMaster currently allows unauthenticated reads.
+      const token = await readToken({
+        token: process.env.TASKMASTER_TOKEN,
+        tokenFile: process.env.TASKMASTER_TOKEN_FILE,
+      });
+      taskmaster = startTaskmasterSource({
+        url: process.env.TASKMASTER_URL,
+        token,
+        publish,
+        sanitize: sanitizeVisibleText,
+        pollMs: Math.max(1000, envInt(process.env.HAL_TASKMASTER_POLL_MS, 5000)),
+        lookbackMs: LOOKBACK_MS,
+      });
+      console.log(`[hal-bridge] taskmaster source ${process.env.TASKMASTER_URL}`);
+    } catch (error) {
+      console.error(`[hal-bridge] taskmaster source disabled: ${error.message}`);
+    }
+  }
+
   await poll();
   const timer = setInterval(() => void poll(), POLL_MS);
   timer.unref();
@@ -823,6 +846,7 @@ async function main() {
   const shutdown = () => {
     clearInterval(timer);
     andromeda?.stop();
+    taskmaster?.stop();
     for (const client of clients) client.close(1001, 'bridge shutdown');
     server.close(() => process.exit(0));
   };
