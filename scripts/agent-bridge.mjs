@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { WebSocket, WebSocketServer } from 'ws';
+import { readToken, startAndromedaSource } from './andromeda-source.mjs';
 
 export function envInt(value, fallback) {
   const parsed = Number.parseInt(value ?? '', 10);
@@ -793,12 +794,35 @@ async function main() {
     console.error(`[hal-bridge] ${error.message}`);
   });
 
+  let andromeda;
+  if (process.env.ANDROMEDA_URL) {
+    try {
+      const token = await readToken({
+        token: process.env.ANDROMEDA_TOKEN,
+        tokenFile: process.env.ANDROMEDA_TOKEN_FILE,
+      });
+      if (!token) throw new Error('ANDROMEDA_TOKEN or ANDROMEDA_TOKEN_FILE required');
+      andromeda = startAndromedaSource({
+        url: process.env.ANDROMEDA_URL,
+        token,
+        publish,
+        sanitize: sanitizeVisibleText,
+        sinceSeq: envInt(process.env.HAL_ANDROMEDA_SINCE_SEQ, 0),
+        lookbackMs: LOOKBACK_MS,
+      });
+      console.log(`[hal-bridge] andromeda source ${process.env.ANDROMEDA_URL}`);
+    } catch (error) {
+      console.error(`[hal-bridge] andromeda source disabled: ${error.message}`);
+    }
+  }
+
   await poll();
   const timer = setInterval(() => void poll(), POLL_MS);
   timer.unref();
 
   const shutdown = () => {
     clearInterval(timer);
+    andromeda?.stop();
     for (const client of clients) client.close(1001, 'bridge shutdown');
     server.close(() => process.exit(0));
   };

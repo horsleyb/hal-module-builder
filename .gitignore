@@ -43,3 +43,6 @@ yarn-error.log*
 
 # OS files
 Desktop.ini
+
+# Local secrets
+secrets/

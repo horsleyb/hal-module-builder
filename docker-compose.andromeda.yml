@@ -1,0 +1,23 @@
+# Overlay: let the bridge follow Andromeda's event stream (read-only).
+#   docker compose -f docker-compose.yml -f docker-compose.andromeda.yml up -d
+# Requires Andromeda's compose network (andromeda_default) and secrets/andromeda_token
+# (owner token, git-ignored). The API is reachable there as http://api:8000.
+services:
+  bridge:
+    environment:
+      ANDROMEDA_URL: http://api:8000
+      ANDROMEDA_TOKEN_FILE: /run/secrets/andromeda_token
+    secrets:
+      - andromeda_token
+    networks:
+      - default
+      - andromeda
+
+secrets:
+  andromeda_token:
+    file: ./secrets/andromeda_token
+
+networks:
+  andromeda:
+    name: andromeda_default
+    external: true
