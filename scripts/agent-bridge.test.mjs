@@ -7,6 +7,7 @@ import {
   envInt,
   isAllowedUpgrade,
   logTrackerReadError,
+  normalizePath,
   normalizeRecord,
   sanitizeVisibleText,
 } from './agent-bridge.mjs';
@@ -172,4 +173,20 @@ test('logs persistent tracker read failures once and skips ENOENT races', () => 
   tracker.readErrorLogged = false;
   assert.equal(logTrackerReadError(tracker, eacces, logger), true);
   assert.equal(messages.length, 2);
+});
+
+test('redacts additional credential shapes', () => {
+  const out = sanitizeVisibleText(
+    'ghp_abcdefghijklmnopqrstuvwxyz0123 AKIAABCDEFGHIJKLMNOP ' +
+      'eyJhbGciOiJIUzI1.eyJzdWIiOiIxMjM0.abcdEFGH1234 Basic dXNlcjpwYXNzd29yZA== ' +
+      'postgres://admin:hunter2@db:5432/x'
+  );
+  assert.doesNotMatch(out, /ghp_|AKIA|eyJ|dXNlcjpw|hunter2/);
+});
+
+test('normalizePath is stable for equivalent paths', () => {
+  assert.equal(normalizePath('/a/b/../c'), normalizePath('/a/c'));
+  if (process.platform === 'win32') {
+    assert.equal(normalizePath('C:\Work\Repo'), normalizePath('c:\work\repo'));
+  }
 });

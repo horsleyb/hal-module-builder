@@ -16,10 +16,18 @@ const ROUTE = '/hal-agent-events';
 const MAX_HISTORY = 120;
 const MAX_LINE_BYTES = 2 * 1024 * 1024;
 const MAX_SEEN_IDS = 5000;
+const MAX_READ_BYTES = 4 * 1024 * 1024;
+const DISCOVER_MS = Math.max(1000, envInt(process.env.HAL_DISCOVER_MS, 5000));
 const POLL_MS = Math.max(250, envInt(process.env.HAL_POLL_MS, 750));
 const LOOKBACK_MS =
   Math.max(1, envInt(process.env.HAL_LOOKBACK_HOURS, 24)) * 60 * 60 * 1000;
+export function normalizePath(value) {
+  const resolved = path.resolve(value);
+  return process.platform === 'win32' ? resolved.toLowerCase() : resolved;
+}
+
 const WORKSPACE = path.resolve(process.env.HAL_WORKSPACE || process.cwd());
+const WORKSPACE_KEY = normalizePath(WORKSPACE);
 const CODEX_HOME = process.env.CODEX_HOME || path.join(os.homedir(), '.codex');
 const SESSIONS_ROOT = path.join(CODEX_HOME, 'sessions');
 const ALLOWED_ORIGINS = new Set(
@@ -61,6 +69,15 @@ export function sanitizeVisibleText(value, maxLength = 480) {
     .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, ' ')
     .replace(/\bBearer\s+\S+/gi, 'Bearer [REDACTED]')
     .replace(/\bsk-[a-zA-Z0-9_-]{8,}\b/g, '[REDACTED_KEY]')
+    .replace(/\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{20,}\b/g, '[REDACTED_KEY]')
+    .replace(/\bgithub_pat_[A-Za-z0-9_]{20,}\b/g, '[REDACTED_KEY]')
+    .replace(/\b(?:AKIA|ASIA)[A-Z0-9]{16}\b/g, '[REDACTED_KEY]')
+    .replace(
+      /\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/g,
+      '[REDACTED_JWT]'
+    )
+    .replace(/\bBasic\s+[A-Za-z0-9+/=]{12,}/g, 'Basic [REDACTED]')
+    .replace(/(:\/\/[^\s:/@]+:)[^\s@/]+@/g, '$1[REDACTED]@')
     .replace(
       /\b(api[_-]?key|access[_-]?token|secret|password)\s*[:=]\s*[^\s,;]+/gi,
       '$1=[REDACTED]'
@@ -576,6 +593,8 @@ export function logTrackerReadError(tracker, error, logger = console) {
 
 async function main() {
   const trackers = new Map();
+  const ignored = new Set();
+  let lastDiscover = 0;
   const history = [];
   const seenEvents = new Set();
   const seenCommands = new Set();
@@ -652,7 +671,7 @@ async function main() {
     let handle;
     try {
       handle = await fs.open(tracker.file, 'r');
-      const length = stat.size - tracker.position;
+      const length = Math.min(stat.size - tracker.position, MAX_READ_BYTES);
       const chunk = Buffer.alloc(length);
       const start = tracker.position;
       const { bytesRead } = await handle.read(chunk, 0, length, start);
@@ -683,10 +702,12 @@ async function main() {
   };
 
   const discover = async () => {
+    if (Date.now() - lastDiscover < DISCOVER_MS) return;
+    lastDiscover = Date.now();
     const files = await discoverJsonl(SESSIONS_ROOT);
     const cutoff = Date.now() - LOOKBACK_MS;
     for (const file of files) {
-      if (trackers.has(file)) continue;
+      if (trackers.has(file) || ignored.has(file)) continue;
       let stat;
       try {
         stat = await fs.stat(file);
@@ -696,7 +717,11 @@ async function main() {
       if (stat.mtimeMs < cutoff) continue;
       const first = await readFirstRecord(file);
       const payload = first?.type === 'session_meta' ? first.payload || {} : {};
-      if (!payload.cwd || path.resolve(payload.cwd) !== WORKSPACE) continue;
+      if (!first) continue; // header not written yet; retry next discovery
+      if (!payload.cwd || normalizePath(payload.cwd) !== WORKSPACE_KEY) {
+        ignored.add(file);
+        continue;
+      }
       const metadata = {
         sessionId: payload.id || payload.session_id,
         parentAgentId: payload.parent_thread_id || payload.forked_from_id,
