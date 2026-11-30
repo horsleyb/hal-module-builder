@@ -1,0 +1,23 @@
+# Codex config seeded into ~/.codex on first start (never overwrites existing files).
+# Default is vLLM minimax-m2. Switch with: codex --profile coder | dsv4 | minimax
+# (Codex 0.172 profiles live in <name>.config.toml files beside this one.)
+model = "minimax-m2"
+model_provider = "vllm"
+
+[model_providers.vllm]
+name = "vLLM minimax-m2"
+base_url = "http://10.100.110.20:8009/v1"
+env_key = "VLLM_API_KEY"
+wire_api = "responses"
+
+[model_providers.coder]
+name = "Coder qwen3.6"
+base_url = "http://coder.10.100.110.16.nip.io/v1"
+env_key = "VLLM_API_KEY"
+wire_api = "responses"
+
+[model_providers.dsv4]
+name = "DSV4 reap"
+base_url = "http://dsv4-w1.10.100.110.16.nip.io/v1"
+env_key = "VLLM_API_KEY"
+wire_api = "responses"

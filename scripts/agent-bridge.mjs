@@ -10,7 +10,7 @@ export function envInt(value, fallback) {
   return Number.isFinite(parsed) ? parsed : fallback;
 }
 
-const HOST = '127.0.0.1';
+const HOST = process.env.HAL_BRIDGE_HOST || '127.0.0.1';
 const PORT = envInt(process.env.HAL_BRIDGE_PORT, 8765);
 const ROUTE = '/hal-agent-events';
 const MAX_HISTORY = 120;

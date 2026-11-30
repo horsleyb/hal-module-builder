@@ -1,0 +1,10 @@
+FROM node:20-alpine
+WORKDIR /app
+COPY package.json package-lock.json ./
+RUN npm ci --omit=dev --ignore-scripts
+COPY scripts/agent-bridge.mjs scripts/agent-bridge.mjs
+USER node
+ENV HAL_BRIDGE_HOST=0.0.0.0 \
+    HAL_BRIDGE_PORT=8765
+EXPOSE 8765
+CMD ["node", "scripts/agent-bridge.mjs"]

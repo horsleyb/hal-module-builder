@@ -1,0 +1,13 @@
+FROM node:20-slim
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends git ca-certificates ripgrep \
+ && rm -rf /var/lib/apt/lists/* \
+ && npm install -g @openai/codex
+# Pre-create the shared sessions dir so the named volume inherits node ownership.
+RUN mkdir -p /home/node/.codex && chown -R node:node /home/node/.codex
+COPY --chown=node:node codex/*.toml /home/node/.codex-defaults/
+COPY --chmod=755 codex/entrypoint.sh /usr/local/bin/codex-entrypoint
+USER node
+WORKDIR /workspace
+ENTRYPOINT ["codex-entrypoint"]
+CMD ["sleep", "infinity"]

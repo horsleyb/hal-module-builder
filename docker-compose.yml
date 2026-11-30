@@ -1,0 +1,50 @@
+# HAL stack: UI + bridge + Codex (all in Docker).
+#   docker compose up -d --build
+#   docker compose exec codex codex        # start a Codex session in /workspace
+# Host ports: UI 8099, bridge 8775 (8765 is taken by forge-helper).
+name: hal
+
+services:
+  codex:
+    build:
+      context: .
+      dockerfile: Dockerfile.codex
+    container_name: hal-codex
+    tty: true
+    stdin_open: true
+    environment:
+      VLLM_API_KEY: ${VLLM_API_KEY:-none}
+    volumes:
+      - codex-home:/home/node/.codex
+      - .:/workspace
+
+  bridge:
+    build:
+      context: .
+      dockerfile: Dockerfile.bridge
+    container_name: hal-bridge
+    restart: unless-stopped
+    environment:
+      CODEX_HOME: /codex-home
+      HAL_WORKSPACE: /workspace
+      HAL_ALLOWED_ORIGINS: http://localhost:8099,http://127.0.0.1:8099
+    volumes:
+      - codex-home:/codex-home:ro
+    ports:
+      - "127.0.0.1:8775:8765"
+    depends_on:
+      - codex
+
+  console:
+    build:
+      context: .
+      args:
+        VITE_HAL_AGENT_WS_URL: ws://127.0.0.1:8775/hal-agent-events
+    image: hal-module-builder:local
+    container_name: hal-console
+    restart: unless-stopped
+    ports:
+      - "8099:80"
+
+volumes:
+  codex-home:

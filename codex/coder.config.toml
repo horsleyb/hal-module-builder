@@ -1,0 +1,2 @@
+model = "qwen3.6-coder-35b"
+model_provider = "coder"
